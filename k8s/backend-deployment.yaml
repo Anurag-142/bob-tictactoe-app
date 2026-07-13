@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tictactoe-backend
+  namespace: tictactoe
+  labels:
+    app: tictactoe
+    component: backend
+spec:
+  # Single replica required while using SQLite on a single PVC.
+  # Scale to multiple replicas only after migrating to Azure Database for PostgreSQL (see CONTAINERIZATION_NOTES.md).
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tictactoe
+      component: backend
+  strategy:
+    # Recreate avoids two pods competing for the SQLite file lock.
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: tictactoe
+        component: backend
+    spec:
+      serviceAccountName: default
+
+      # ── Init container: ensure /data directory is writable ─────────────────
+      initContainers:
+        - name: volume-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "chown -R 1000:1000 /data"]
+          volumeMounts:
+            - name: sqlite-storage
+              mountPath: /data
+
+      containers:
+        - name: backend
+          image: REGISTRY_URL/tictactoe-backend:TAG   # replaced by CI/CD
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 4000
+              name: http
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: "4000"
+            - name: DB_PATH
+              value: "/data/tictactoe.db"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: tictactoe-secret
+                  key: JWT_SECRET
+          volumeMounts:
+            - name: sqlite-storage
+              mountPath: /data
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 4000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 4000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3
+
+      volumes:
+        - name: sqlite-storage
+          persistentVolumeClaim:
+            claimName: sqlite-pvc

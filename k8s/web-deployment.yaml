@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tictactoe-web
+  namespace: tictactoe
+  labels:
+    app: tictactoe
+    component: web
+spec:
+  # The web frontend is fully stateless — scale freely.
+  replicas: 2
+  selector:
+    matchLabels:
+      app: tictactoe
+      component: web
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: tictactoe
+        component: web
+    spec:
+      containers:
+        - name: web
+          image: REGISTRY_URL/tictactoe-web:TAG   # replaced by CI/CD
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+              name: http
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3

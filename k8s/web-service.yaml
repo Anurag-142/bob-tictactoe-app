@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tictactoe-web
+  namespace: tictactoe
+  labels:
+    app: tictactoe
+    component: web
+spec:
+  selector:
+    app: tictactoe
+    component: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP
+  type: ClusterIP

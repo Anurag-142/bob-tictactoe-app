@@ -1,0 +1,28 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# PersistentVolumeClaim for SQLite database file
+#
+# Notes:
+# ● storageClassName: managed-csi — AKS default ReadWriteOnce class (Azure
+#   Disk / Premium SSD). This is the correct storage class for AKS clusters.
+#   On other clouds substitute: standard-rwo (GKE) / gp3 (EKS).
+# ● AccessMode ReadWriteOnce is intentional: SQLite can only be safely
+#   accessed by one writer at a time. This enforces the single-replica backend
+#   constraint (strategy: Recreate in backend-deployment.yaml).
+# ● When migrating to Azure Database for PostgreSQL, remove this PVC and update
+#   the backend Deployment env to use a DATABASE_URL instead of DB_PATH.
+# ─────────────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sqlite-pvc
+  namespace: tictactoe
+  labels:
+    app: tictactoe
+    component: backend
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: managed-csi
+  resources:
+    requests:
+      storage: 1Gi

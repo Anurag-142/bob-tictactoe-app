@@ -1,0 +1,102 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Ingress — AKS / NGINX Ingress Controller
+#
+# Routes:
+#   /api/*       → tictactoe-backend:4000   (REST)
+#   /socket.io/* → tictactoe-backend:4000   (WebSocket upgrade)
+#   /*           → tictactoe-web:80         (React SPA)
+#
+# Session affinity for Socket.IO:
+# ─────────────────────────────────────────────────────────────────────────────
+# Socket.IO uses persistent WebSocket connections. When running with replicas > 1
+# the Ingress/load balancer MUST route every connection from the same client to
+# the same backend pod, otherwise the socket handshake and join-game events are
+# lost on reconnect.
+#
+# AKS's built-in Application Gateway Ingress Controller (AGIC) supports
+# cookie-based affinity natively. Two options:
+#
+# Option A (recommended, current manifest): use NGINX Ingress Controller.
+#   nginx.ingress.kubernetes.io/affinity: "cookie"
+#   nginx.ingress.kubernetes.io/affinity-mode: "persistent"
+#   nginx.ingress.kubernetes.io/session-cookie-name: "TTTROUTE"
+#   nginx.ingress.kubernetes.io/session-cookie-samesite: "Strict"
+#   This sets a session cookie on first response; subsequent requests from
+#   the same browser are always routed to the same backend pod.
+#
+# Option B (future scale): replace SQLite with Azure Database for PostgreSQL
+#   + add @socket.io/redis-adapter (backed by Azure Cache for Redis) so all
+#   pods share socket state. Affinity becomes unnecessary because any pod can
+#   handle any socket event.
+#
+# The annotations below are written for the NGINX Ingress Controller.
+# If you switch to AGIC, replace nginx annotations with appgw.ingress.k8s.io
+# annotations for cookie affinity.
+# ─────────────────────────────────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tictactoe-ingress
+  namespace: tictactoe
+  annotations:
+    # NGINX Ingress Controller
+    kubernetes.io/ingress.class: "nginx"
+
+    # TLS certificate — managed by cert-manager (Let's Encrypt)
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+
+    # ── Socket.IO sticky sessions (cookie affinity) ──────────────────────────
+    nginx.ingress.kubernetes.io/affinity: "cookie"
+    nginx.ingress.kubernetes.io/affinity-mode: "persistent"
+    nginx.ingress.kubernetes.io/session-cookie-name: "TTTROUTE"
+    nginx.ingress.kubernetes.io/session-cookie-samesite: "Strict"
+    nginx.ingress.kubernetes.io/session-cookie-expires: "86400"
+    nginx.ingress.kubernetes.io/session-cookie-max-age: "86400"
+
+    # ── WebSocket support ─────────────────────────────────────────────────────
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+
+    # ── Misc ─────────────────────────────────────────────────────────────────
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+
+spec:
+  tls:
+    - hosts:
+        - tictactoe.example.com           # replace with your domain
+      secretName: tictactoe-tls
+
+  rules:
+    - host: tictactoe.example.com         # replace with your domain
+      http:
+        paths:
+          # REST API
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: tictactoe-backend
+                port:
+                  number: 4000
+
+          # Socket.IO — must be routed before the catch-all
+          - path: /socket.io
+            pathType: Prefix
+            backend:
+              service:
+                name: tictactoe-backend
+                port:
+                  number: 4000
+
+          # SPA catch-all
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tictactoe-web
+                port:
+                  number: 80

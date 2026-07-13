@@ -1,0 +1,66 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Local multi-container test stack
+#   docker compose up --build
+#   Web:     http://localhost:3000
+#   Backend: http://localhost:4000
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Backend ──────────────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./BACKEND
+      dockerfile: Dockerfile
+    image: tictactoe-backend:local
+    container_name: ttt-backend
+    restart: unless-stopped
+    environment:
+      PORT: "4000"
+      NODE_ENV: production
+      JWT_SECRET: "${JWT_SECRET:-change-me-in-production-use-a-long-random-string}"
+      DB_PATH: /data/tictactoe.db
+    volumes:
+      # SQLite file persisted across container restarts
+      - sqlite_data:/data
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Web frontend ─────────────────────────────────────────────────────────────
+  web:
+    build:
+      context: ./Prog-Files/WEB
+      dockerfile: Dockerfile
+      args:
+        # Points the compiled JS bundle at the backend.
+        # In production, replace with the real domain / Ingress URL.
+        VITE_API_URL: "http://localhost:4000/api"
+        VITE_SOCKET_URL: "http://localhost:4000"
+    image: tictactoe-web:local
+    container_name: ttt-web
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  # Named volume so SQLite data survives `docker compose down`
+  # Use `docker compose down -v` to also remove the volume (full reset).
+  sqlite_data:
+    driver: local
