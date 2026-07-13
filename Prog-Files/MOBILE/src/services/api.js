@@ -17,9 +17,18 @@ export async function login(username, password) {
   return res.data;
 }
 
-export async function createGame(playerCount) {
+/**
+ * Create a new game.
+ * @param {number} playerCount - Number of players (2–8)
+ * @param {'pvp'|'ai'} [mode='pvp'] - Game mode: player-vs-player or player-vs-AI
+ */
+export async function createGame(playerCount, mode = 'pvp') {
   const headers = await getAuthHeaders();
-  const res = await axios.post(`${API_URL}/games`, { playerCount }, { headers });
+  const res = await axios.post(
+    `${API_URL}/games`,
+    { playerCount, mode },
+    { headers },
+  );
   return res.data;
 }
 
